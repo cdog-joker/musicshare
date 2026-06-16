@@ -1,0 +1,263 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// 用户模块
+// ============================================================
+
+model User {
+  id           String    @id @default(uuid())
+  username     String    @unique
+  email        String    @unique
+  passwordHash String
+  avatarUrl    String?
+  bio          String?
+  role            String    @default("user") // "user" | "admin"
+  totalListenTime Int       @default(0) // 累计听歌时长(秒)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // 关系
+  uploadedSongs  Song[]        @relation("Uploader")
+  playlists      Playlist[]
+  comments       Comment[]
+  likes          Like[]
+  favorites      Favorite[]
+  followings     Follow[]      @relation("Follower")
+  followers      Follow[]      @relation("Following")
+  createdInvites InviteCode[]  @relation("Creator")
+  usedInvites    InviteCode[]  @relation("UsedBy")
+  addedSongs     PlaylistSong[] @relation("AddedBy")
+  posts          Post[]
+  postComments   PostComment[]
+  postLikes      PostLike[]
+  listenRecords  ListenRecord[]
+}
+
+model InviteCode {
+  id        String    @id @default(uuid())
+  code      String    @unique
+  createdBy String
+  usedBy    String?
+  maxUses   Int       @default(1)
+  usedCount Int       @default(0)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  expiresAt DateTime?
+
+  creator User? @relation("Creator", fields: [createdBy], references: [id])
+  user    User? @relation("UsedBy", fields: [usedBy], references: [id])
+}
+
+model Follow {
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower  User @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+}
+
+// ============================================================
+// 音乐模块
+// ============================================================
+
+model Song {
+  id          String   @id @default(uuid())
+  title       String
+  artist      String
+  album       String?
+  coverUrl    String?
+  duration    Int      @default(0) // 秒
+  fileUrl     String?  // 用户上传的文件路径
+  source      String   @default("upload") // "upload" | "netease"
+  externalId  String?  // 网易云等外部平台ID
+  externalUrl String?  // 外部播放地址
+  lyrics      String?  // LRC歌词
+  uploaderId  String
+  playCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  uploader  User           @relation("Uploader", fields: [uploaderId], references: [id])
+  tags      SongTag[]
+  comments  Comment[]
+  likes     Like[]
+  favorites Favorite[]
+  playlists PlaylistSong[]
+  posts         Post[]
+  listenRecords ListenRecord[]
+
+  @@unique([externalId, source])
+}
+
+model Tag {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  createdAt DateTime  @default(now())
+
+  songs SongTag[]
+}
+
+model SongTag {
+  songId String
+  tagId  String
+
+  song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([songId, tagId])
+}
+
+// ============================================================
+// 歌单模块
+// ============================================================
+
+model Playlist {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  coverUrl    String?
+  ownerId     String
+  isPublic    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  owner User           @relation(fields: [ownerId], references: [id])
+  songs PlaylistSong[]
+}
+
+model PlaylistSong {
+  playlistId String
+  songId     String
+  position   Int      @default(0)
+  addedById  String
+  addedAt    DateTime @default(now())
+
+  playlist Playlist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  song     Song     @relation(fields: [songId], references: [id], onDelete: Cascade)
+  addedBy  User     @relation("AddedBy", fields: [addedById], references: [id])
+
+  @@id([playlistId, songId])
+}
+
+// ============================================================
+// 社交模块
+// ============================================================
+
+model Like {
+  userId    String
+  songId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
+
+  @@id([userId, songId])
+}
+
+model Favorite {
+  userId    String
+  songId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
+
+  @@id([userId, songId])
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  content   String
+  userId    String
+  songId    String
+  parentId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  song     Song      @relation(fields: [songId], references: [id], onDelete: Cascade)
+  parent   Comment?  @relation("Replies", fields: [parentId], references: [id], onDelete: SetNull)
+  replies  Comment[] @relation("Replies")
+}
+
+// ============================================================
+// 动态分享 (论坛)
+// ============================================================
+
+model Post {
+  id        String   @id @default(uuid())
+  content   String
+  userId    String
+  songId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  song     Song          @relation(fields: [songId], references: [id], onDelete: Cascade)
+  comments PostComment[]
+  likes    PostLike[]
+}
+
+model PostComment {
+  id        String   @id @default(uuid())
+  content   String
+  userId    String
+  postId    String
+  parentId  String?
+  createdAt DateTime @default(now())
+
+  user   User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post   Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  parent PostComment?  @relation("PostCommentReplies", fields: [parentId], references: [id], onDelete: SetNull)
+  replies PostComment[] @relation("PostCommentReplies")
+}
+
+model PostLike {
+  userId    String
+  postId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+}
+
+// ============================================================
+// 听歌记录
+// ============================================================
+
+model ListenRecord {
+  id        String   @id @default(uuid())
+  userId    String
+  songId    String
+  duration  Int      // 本次收听时长(秒)
+  listenedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  song Song @relation(fields: [songId], references: [id], onDelete: Cascade)
+}
+
+// ============================================================
+// 导入日志
+// ============================================================
+
+model ImportLog {
+  id           String   @id @default(uuid())
+  source       String   // e.g. "netease_hot"
+  playlistName String?
+  songsCount   Int      @default(0)
+  status       String   @default("success") // "success" | "failed"
+  errorMessage String?
+  createdAt    DateTime @default(now())
+}
